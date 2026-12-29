@@ -1,4 +1,5 @@
-
+import redisConnection from "./config/redis.js";
+import { prReviewQueue } from "./queues/prReviewQueue.js";
 import "dotenv/config";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
@@ -38,10 +39,16 @@ const shutdown = (signal: string): Promise<void> => {
         logger.info("HTTP server is already closed");
       }
 
-      await mongoose.disconnect();
+    await prReviewQueue.close();
+logger.info("BullMQ queue closed successfully");
 
-      logger.info("MongoDB connection closed successfully");
-      logger.info("Backend shutdown completed successfully");
+await redisConnection.quit();
+logger.info("Redis connection closed successfully");
+
+await mongoose.disconnect();
+logger.info("MongoDB connection closed successfully");
+
+logger.info("Backend shutdown completed successfully");
     } catch (error) {
       logger.error({ error }, "Backend shutdown failed");
       process.exitCode = 1;

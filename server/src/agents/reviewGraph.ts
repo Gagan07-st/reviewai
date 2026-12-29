@@ -6,6 +6,7 @@ import {
   START,
   END,
 } from "@langchain/langgraph";
+import logger from "../config/logger.js";
 import { runBugAgent } from "./bugAgent.js";
 import { runSecurityAgent } from "./securityAgent.js";
 import { runPerformanceAgent } from "./performanceAgent.js";
@@ -122,16 +123,33 @@ export const runMultiAgentReview = async ({
   filename,
   patch,
 }: MultiAgentReviewInput): Promise<CodeReviewResult> => {
-  const result = await compiledReviewGraph.invoke({
-    filename,
-    patch,
-  });
+  try {
+    const result = await compiledReviewGraph.invoke({
+      filename,
+      patch,
+    });
 
-  if (!result.finalReview) {
+    if (!result.finalReview) {
+      throw new Error(
+        "Multi-agent review did not produce a result"
+      );
+    }
+
+    return result.finalReview;
+  } catch (error) {
+    logger.error(
+      {
+        filename,
+        error:
+          error instanceof Error
+            ? error.message
+            : String(error),
+      },
+      "Multi-agent review failed"
+    );
+
     throw new Error(
-      "Multi-agent review did not produce a result"
+      "AI code review failed. Please retry the review."
     );
   }
-
-  return result.finalReview;
 };

@@ -57,18 +57,12 @@ const startWorker = async () => {
     );
 
     worker.on("completed", (job) => {
-      logger.info(
-        { jobId: job.id },
-        "Job completed successfully"
-      );
+      logger.info({ jobId: job.id }, "Job completed successfully");
     });
 
     worker.on("failed", (job, error) => {
       logger.error(
-        {
-          jobId: job?.id,
-          error: error.message,
-        },
+        { jobId: job?.id, error: error.message },
         "Job failed"
       );
     });
@@ -80,9 +74,7 @@ const startWorker = async () => {
     let shutdownPromise: Promise<void> | null = null;
 
     const shutdown = (signal: string): Promise<void> => {
-      if (shutdownPromise) {
-        return shutdownPromise;
-      }
+      if (shutdownPromise) return shutdownPromise;
 
       shutdownPromise = (async () => {
         logger.info({ signal }, "Worker shutdown started");
@@ -107,27 +99,17 @@ const startWorker = async () => {
       return shutdownPromise;
     };
 
-   process.once("SIGINT", () => {
-process.once("SIGINT", () => {
-  void shutdown("SIGINT");
-});
-  shutdown("SIGINT")
-    .then(() => console.log("Shutdown function finished"))
-    .catch((error) => console.error("Shutdown error:", error));
-});
+    process.once("SIGINT", () => {
+      void shutdown("SIGINT");
+    });
 
     process.once("SIGTERM", () => {
-      console.log("SIGTERM received");
       void shutdown("SIGTERM");
     });
 
     logger.info("PR Review Worker is running!");
   } catch (error) {
-    logger.fatal(
-      { error },
-      "Failed to start PR Review Worker"
-    );
-
+    logger.fatal({ error }, "Failed to start PR Review Worker");
     process.exitCode = 1;
   }
 };
