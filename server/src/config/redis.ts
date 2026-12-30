@@ -39,11 +39,14 @@ redisConnection.on("ready", () => {
 
 redisConnection.on("error", (error) => {
   logger.error(
-    { error: error.message },
+    {
+      message: error.message,
+      name: error.name,
+      code: (error as NodeJS.ErrnoException).code,
+    },
     "Redis connection error"
   );
 });
-
 redisConnection.on("close", () => {
   logger.warn("Redis connection closed");
 });
