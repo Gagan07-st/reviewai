@@ -2,14 +2,18 @@ import { App } from "@octokit/app";
 import { Octokit } from "@octokit/rest";
 import dotenv from "dotenv";
 import fs from "node:fs";
-import path from "node:path";
 
 dotenv.config();
 
-const privateKeyPath = path.resolve(
-  process.cwd(),
-  process.env.GITHUB_PRIVATE_KEY_PATH || "github-private-key.pem"
-);
+const privateKeyPath = process.env.GITHUB_PRIVATE_KEY_PATH?.trim();
+
+if (!privateKeyPath) {
+  throw new Error("GITHUB_PRIVATE_KEY_PATH is missing");
+}
+
+if (!fs.existsSync(privateKeyPath)) {
+  throw new Error(`GitHub private key file not found at: ${privateKeyPath}`);
+}
 
 const privateKey = fs.readFileSync(privateKeyPath, "utf8");
 
