@@ -1,7 +1,9 @@
+
 import { API_BASE_URL } from "./axios";
 
 export function getGitHubOAuthUrl(): string {
-  return `${API_BASE_URL}/api/auth/github`;
+  const baseUrl = API_BASE_URL.replace(/\/+$/, "");
+  return `${baseUrl}/api/auth/github`;
 }
 
 export function loginWithGitHub(): void {
