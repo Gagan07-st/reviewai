@@ -2,11 +2,9 @@
 import axios, { AxiosError } from "axios";
 import type { ApiErrorResponse } from "../types/github";
 
-export const API_BASE_URL = import.meta.env.PROD
-  ? ""
-  : (
-      import.meta.env.VITE_BACKEND_URL || "http://localhost:5000"
-    ).replace(/\/+$/, "");
+export const API_BASE_URL = (
+  import.meta.env.VITE_BACKEND_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
 
 const api = axios.create({
   baseURL: API_BASE_URL,
