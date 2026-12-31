@@ -2,6 +2,14 @@
 {
   "rewrites": [
     {
+      "source": "/api/:path*",
+      "destination": "https://reviewai-backend03.onrender.com/api/:path*"
+    },
+    {
+      "source": "/health",
+      "destination": "https://reviewai-backend03.onrender.com/health"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
