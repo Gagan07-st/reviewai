@@ -1,117 +1,82 @@
 
 import { Worker } from "bullmq";
-import "../config/env.js";
-import mongoose from "mongoose";
+import type { PRReviewJobData } from "../queues/prReviewQueue.js";
 
 import redisConnection from "../config/redis.js";
-import connectDB from "../config/db.js";
 import logger from "../config/logger.js";
-
-import type { PRReviewJobData } from "../queues/prReviewQueue.js";
 import { processPullRequest } from "../services/prProcessingService.js";
 
-const startWorker = async () => {
-  try {
-    await connectDB();
+let worker: Worker<PRReviewJobData> | null = null;
 
-    logger.info("Worker MongoDB connected successfully.");
+export function startPRReviewWorker(): void {
+  if (worker) {
+    logger.info("PR Review Worker is already running.");
+    return;
+  }
 
-    const worker = new Worker<PRReviewJobData>(
-      "pr-review",
-      async (job) => {
-        logger.info(
-          {
-            jobId: job.id,
-            owner: job.data.owner,
-            repo: job.data.repo,
-            pullNumber: job.data.pullNumber,
-            headSha: job.data.headSha,
-            action: job.data.action,
-          },
-          "Processing PR review job"
-        );
-
-        const result = await processPullRequest({
-          installationId: job.data.installationId,
+  worker = new Worker<PRReviewJobData>(
+    "pr-review",
+    async (job) => {
+      logger.info(
+        {
+          jobId: job.id,
           owner: job.data.owner,
           repo: job.data.repo,
           pullNumber: job.data.pullNumber,
-        });
-
-        logger.info(
-          {
-            jobId: job.id,
-            repository: result.repository,
-            totalFiles: result.totalFiles,
-            skipped: "skipped" in result ? result.skipped : false,
-          },
-          "PR processing completed"
-        );
-
-        return result;
-      },
-      {
-        connection: redisConnection,
-        concurrency: 2,
-      }
-    );
-
-    worker.on("completed", (job) => {
-      logger.info({ jobId: job.id }, "Job completed successfully");
-    });
-
-    worker.on("failed", (job, error) => {
-      logger.error(
-        { jobId: job?.id, error: error.message },
-        "Job failed"
+          headSha: job.data.headSha,
+          action: job.data.action,
+        },
+        "Processing PR review job"
       );
-    });
 
-    worker.on("error", (error) => {
-      logger.error({ error }, "Worker error");
-    });
+      const result = await processPullRequest({
+        installationId: job.data.installationId,
+        owner: job.data.owner,
+        repo: job.data.repo,
+        pullNumber: job.data.pullNumber,
+      });
 
-    let shutdownPromise: Promise<void> | null = null;
+      logger.info(
+        {
+          jobId: job.id,
+          repository: result.repository,
+          totalFiles: result.totalFiles,
+          skipped: "skipped" in result ? result.skipped : false,
+        },
+        "PR processing completed"
+      );
 
-    const shutdown = (signal: string): Promise<void> => {
-      if (shutdownPromise) return shutdownPromise;
+      return result;
+    },
+    {
+      connection: redisConnection,
+      concurrency: 2,
+    }
+  );
 
-      shutdownPromise = (async () => {
-        logger.info({ signal }, "Worker shutdown started");
+  worker.on("completed", (job) => {
+    logger.info({ jobId: job.id }, "Job completed successfully");
+  });
 
-        try {
-          await worker.close();
-          logger.info("BullMQ worker closed successfully");
+  worker.on("failed", (job, error) => {
+    logger.error(
+      { jobId: job?.id, error: error.message },
+      "Job failed"
+    );
+  });
 
-          await redisConnection.quit();
-          logger.info("Redis connection closed successfully");
+  worker.on("error", (error) => {
+    logger.error({ error }, "Worker error");
+  });
 
-          await mongoose.disconnect();
-          logger.info("MongoDB connection closed successfully");
+  logger.info("PR Review Worker is running!");
+}
 
-          logger.info("Worker shutdown completed successfully");
-        } catch (error) {
-          logger.error({ error }, "Worker shutdown failed");
-          process.exitCode = 1;
-        }
-      })();
+export async function closePRReviewWorker(): Promise<void> {
+  if (!worker) return;
 
-      return shutdownPromise;
-    };
+  await worker.close();
+  worker = null;
 
-    process.once("SIGINT", () => {
-      void shutdown("SIGINT");
-    });
-
-    process.once("SIGTERM", () => {
-      void shutdown("SIGTERM");
-    });
-
-    logger.info("PR Review Worker is running!");
-  } catch (error) {
-    logger.fatal({ error }, "Failed to start PR Review Worker");
-    process.exitCode = 1;
-  }
-};
-
-void startWorker();
+  logger.info("PR Review Worker closed successfully");
+}

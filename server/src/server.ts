@@ -1,14 +1,20 @@
-import redisConnection from "./config/redis.js";
-import { prReviewQueue } from "./queues/prReviewQueue.js";
+
 import "dotenv/config";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
 
-import connectDB from "./config/db.js";
-import logger from "./config/logger.js";
 import "./config/env.js";
 
 import app from "./app.js";
+import connectDB from "./config/db.js";
+import redisConnection from "./config/redis.js";
+import logger from "./config/logger.js";
+import { prReviewQueue } from "./queues/prReviewQueue.js";
+
+import {
+  startPRReviewWorker,
+  closePRReviewWorker,
+} from "./workers/prReviewWorker.js";
 
 const PORT = Number(process.env.PORT) || 5000;
 
@@ -24,31 +30,40 @@ const shutdown = (signal: string): Promise<void> => {
     logger.info({ signal }, "Backend shutdown started");
 
     try {
+      // 1. Stop accepting new HTTP requests
       if (server?.listening) {
         logger.info("Closing HTTP server...");
 
         await new Promise<void>((resolve, reject) => {
           server!.close((error) => {
-            if (error) reject(error);
-            else resolve();
+            if (error) {
+              reject(error);
+            } else {
+              resolve();
+            }
           });
         });
 
         logger.info("HTTP server closed successfully");
-      } else {
-        logger.info("HTTP server is already closed");
       }
 
-    await prReviewQueue.close();
-logger.info("BullMQ queue closed successfully");
+      // 2. Close BullMQ worker
+      await closePRReviewWorker();
+      logger.info("BullMQ worker shutdown completed");
 
-await redisConnection.quit();
-logger.info("Redis connection closed successfully");
+      // 3. Close BullMQ queue
+      await prReviewQueue.close();
+      logger.info("BullMQ queue closed successfully");
 
-await mongoose.disconnect();
-logger.info("MongoDB connection closed successfully");
+      // 4. Close Redis
+      await redisConnection.quit();
+      logger.info("Redis connection closed successfully");
 
-logger.info("Backend shutdown completed successfully");
+      // 5. Disconnect MongoDB
+      await mongoose.disconnect();
+      logger.info("MongoDB connection closed successfully");
+
+      logger.info("Backend shutdown completed successfully");
     } catch (error) {
       logger.error({ error }, "Backend shutdown failed");
       process.exitCode = 1;
@@ -60,8 +75,13 @@ logger.info("Backend shutdown completed successfully");
 
 async function startServer(): Promise<void> {
   try {
+    // Connect MongoDB
     await connectDB();
 
+    // Start PR review worker
+    startPRReviewWorker();
+
+    // Start Express server
     server = app.listen(PORT, () => {
       logger.info(
         { port: PORT },
@@ -69,6 +89,7 @@ async function startServer(): Promise<void> {
       );
     });
 
+    // Graceful shutdown handlers
     process.once("SIGINT", () => {
       void shutdown("SIGINT");
     });
@@ -77,7 +98,7 @@ async function startServer(): Promise<void> {
       void shutdown("SIGTERM");
     });
   } catch (error) {
-    logger.fatal({ error }, "Failed to start server");
+    logger.fatal({ error }, "Failed to start backend");
     process.exitCode = 1;
   }
 }
